@@ -20,6 +20,7 @@ import {
   MANUAL_CATEGORIES,
   categoryCutoff,
   selectCategories,
+  suggestCategories,
 } from "../lib/server/category-selection";
 import profile from "../lib/server/category-profile.json";
 import calibration from "../lib/server/category-calibration.json";
@@ -206,10 +207,37 @@ describe("selection", () => {
       category,
       probability: 1,
     }));
-    const selected = selectCategories([...scores, ...scores]);
+    const { categories: selected, categoryRunnerUps } = suggestCategories([
+      ...scores,
+      ...scores,
+    ]);
     expect(selected).toHaveLength(5);
-    expect(new Set(selected).size).toBe(5);
+    expect(selected).toHaveLength(calibration.maxCategories);
+    expect(categoryRunnerUps).toHaveLength(3);
+    expect(new Set([...selected, ...categoryRunnerUps]).size).toBe(8);
     expect(selectCategories(scores.toReversed())).toEqual(selected);
+  });
+  it("offers the next three distinct matches in adjusted score order", () => {
+    const scores = [
+      { category: "AI", probability: 1 },
+      { category: "Experiment", probability: 0.88 },
+      { category: "Leadership", probability: 0.87 },
+      { category: "React", probability: 0.66 },
+      { category: "Backend", probability: 0.6 },
+      { category: "Tutorial", probability: 1 },
+    ] as const;
+    expect(suggestCategories([...scores, ...scores].reverse())).toEqual({
+      categories: ["AI"],
+      categoryRunnerUps: ["Leadership", "Experiment", "React"],
+    });
+  });
+  it("can offer a runner-up when nothing clears the floor, without padding with zero scores", () => {
+    expect(
+      suggestCategories([
+        { category: "Teamwork", probability: 0.69 },
+        { category: "React", probability: 0 },
+      ]),
+    ).toEqual({ categories: [], categoryRunnerUps: ["Teamwork"] });
   });
 });
 
@@ -276,11 +304,15 @@ describe("decisions and upgrade availability", () => {
 describe("article classification", () => {
   it("sends the full title/body once, with rubrics, and forwards cancellation", async () => {
     decide.mockResolvedValue({
-      answers: answers({ AI: 1, "Software Engineering": 1 }, "ScalingFast"),
+      answers: answers(
+        { AI: 1, "Software Engineering": 1, Leadership: 0.87 },
+        "ScalingFast",
+      ),
     });
     const signal = new AbortController().signal;
     expect(await classifyArticle(article, signal, currentDate)).toEqual({
       categories: ["Software Engineering", "AI"],
+      categoryRunnerUps: ["Leadership"],
       contentUpgrade: "ScalingFast",
     });
     expect(decide).toHaveBeenCalledOnce();
@@ -299,6 +331,7 @@ describe("article classification", () => {
       decide.mockResolvedValue({ answers: answers() });
       expect(await classifyArticle(article)).toEqual({
         categories: [],
+        categoryRunnerUps: [],
         contentUpgrade: null,
       });
       expect(decide.mock.calls[0][0].questions[0]).toEqual(

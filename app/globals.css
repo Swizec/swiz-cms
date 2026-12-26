@@ -745,7 +745,8 @@ pre {
 .category-picker select {
   min-width: 0;
 }
-.category-chips {
+.category-chips,
+.category-suggestions {
   display: flex;
   flex-wrap: wrap;
   gap: 5px;
@@ -770,6 +771,25 @@ pre {
   color: inherit;
   font-size: 16px;
   padding: 0 3px;
+}
+.category-suggestions {
+  align-items: center;
+  color: var(--muted);
+  font-size: 11px;
+}
+.category-suggestions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 7px;
+  background: white;
+  border: 1px solid #d6d3f6;
+  border-radius: 4px;
+  color: var(--accent);
+}
+.category-suggestions button:hover:not(:disabled) {
+  background: var(--accent-soft);
+  border-color: var(--accent);
 }
 @media (max-width: 1000px) {
   .workspace-grid {

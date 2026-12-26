@@ -3,6 +3,9 @@
 // Hiring → Interviewing and Salary → Compensation consolidated November 21.
 import aliases from "./category-aliases.json";
 
+export const MAX_CATEGORIES = 5;
+export const MAX_CATEGORY_RUNNER_UPS = 3;
+
 export const CATEGORY_WINDOW = {
   start: "2016-11-14",
   end: "2026-11-14",
