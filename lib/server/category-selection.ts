@@ -1,4 +1,8 @@
-import type { Category } from "../categories";
+import {
+  MAX_CATEGORIES,
+  MAX_CATEGORY_RUNNER_UPS,
+  type Category,
+} from "../categories";
 import calibration from "./category-calibration.json";
 import profile from "./category-profile.json";
 
@@ -45,14 +49,14 @@ export function categoryCutoff(bestRelevance: number) {
   return Math.min(0.9, Math.max(0.7, (Math.ceil(bestRelevance * 10) - 1) / 10));
 }
 
-export function selectCategories(scores: CategoryScore[]): Category[] {
+export function suggestCategories(scores: CategoryScore[]) {
   const ranked = scores
     .filter(
       ({ category, probability }) =>
-        !MANUAL_CATEGORIES.includes(category) && probability >= 0.7,
+        !MANUAL_CATEGORIES.includes(category) && probability > 0,
     )
     .map((score) => ({
-      category: score.category,
+      ...score,
       relevance: categoryRelevance(score),
     }))
     .sort(
@@ -60,15 +64,21 @@ export function selectCategories(scores: CategoryScore[]): Category[] {
         b.relevance - a.relevance ||
         (a.category < b.category ? -1 : a.category > b.category ? 1 : 0),
     );
-  const cutoff = categoryCutoff(ranked[0]?.relevance ?? 0);
-  const selected: Category[] = [];
-  for (const { category, relevance } of ranked) {
-    if (selected.includes(category)) continue;
-    // Apply the band to the existing adjusted scores, retaining calibration
-    // when a strong match exists and relaxing it when all scores are lower.
-    if (relevance < cutoff) break;
-    selected.push(category);
-    if (selected.length === calibration.maxCategories) break;
-  }
-  return selected;
+  // Only candidates eligible for automatic selection can set the score band.
+  const eligible = ranked.filter(({ probability }) => probability >= 0.7);
+  const cutoff = categoryCutoff(eligible[0]?.relevance ?? 0);
+  const distinctCategories = (matches: CategoryScore[]) => [
+    ...new Set(matches.map(({ category }) => category)),
+  ];
+  const categories = distinctCategories(
+    eligible.filter(({ relevance }) => relevance >= cutoff),
+  ).slice(0, MAX_CATEGORIES);
+  const categoryRunnerUps = distinctCategories(ranked)
+    .filter((category) => !categories.includes(category))
+    .slice(0, MAX_CATEGORY_RUNNER_UPS);
+  return { categories, categoryRunnerUps };
+}
+
+export function selectCategories(scores: CategoryScore[]): Category[] {
+  return suggestCategories(scores).categories;
 }

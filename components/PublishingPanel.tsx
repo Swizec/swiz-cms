@@ -1,8 +1,13 @@
 "use client";
 import { useEffect, useState } from "react";
+import { Plus } from "lucide-react";
 import { articleSchema, sameArticle, type Article } from "../lib/article";
-import { CATEGORIES, type Category } from "../lib/categories";
-import { emptyMetadata, type PublishingMetadata } from "../lib/metadata";
+import { CATEGORIES, MAX_CATEGORIES, type Category } from "../lib/categories";
+import {
+  emptyMetadata,
+  type MetadataSuggestions,
+  type PublishingMetadata,
+} from "../lib/metadata";
 import {
   articleFile,
   articlePath,
@@ -14,16 +19,17 @@ import { CopyBlock } from "./CopyBlock";
 
 export function PublishingPanel({ article }: { article: Article }) {
   const { result, pending, error, run } =
-    useArticleRequest<PublishingMetadata>("/api/metadata");
+    useArticleRequest<MetadataSuggestions>("/api/metadata");
   const [metadata, setMetadata] = useState(emptyMetadata);
   const [metadataFor, setMetadataFor] = useState<Article | null>(null);
   const [published, setPublished] = useState("");
-  const [categoryToAdd, setCategoryToAdd] = useState("");
+  const [categoryToAdd, setCategoryToAdd] = useState<Category | "">("");
   useEffect(() => setPublished(localDate()), []);
   useEffect(() => {
     if (result) {
       setMetadata(result.data);
       setMetadataFor(result.article);
+      setCategoryToAdd("");
     }
   }, [result]);
   const directory = articlePath(article.title);
@@ -31,6 +37,15 @@ export function PublishingPanel({ article }: { article: Article }) {
   const update = (values: Partial<PublishingMetadata>) => {
     setMetadata({ ...metadata, ...values });
     if (!metadataFor) setMetadataFor({ ...article });
+  };
+  const atLimit = metadata.categories.length >= MAX_CATEGORIES;
+  const runnerUps = (metadata.categoryRunnerUps ?? []).filter(
+    (category) => !metadata.categories.includes(category),
+  );
+  const addCategory = (category: Category) => {
+    if (pending || atLimit || metadata.categories.includes(category)) return;
+    update({ categories: [...metadata.categories, category] });
+    if (category === categoryToAdd) setCategoryToAdd("");
   };
 
   return (
@@ -142,12 +157,37 @@ export function PublishingPanel({ article }: { article: Article }) {
           ))}
         </ul>
       )}
+      {!stale && !atLimit && runnerUps.length > 0 && (
+        <div
+          className="category-suggestions"
+          role="group"
+          aria-label="Suggested categories"
+        >
+          <span>Also consider</span>
+          {runnerUps.map((category) => (
+            <button
+              key={category}
+              type="button"
+              aria-label={`Add ${category}`}
+              disabled={pending}
+              onClick={() => addCategory(category)}
+            >
+              <Plus size={13} aria-hidden="true" />
+              {category}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="category-picker">
         <select
           id="category"
           value={categoryToAdd}
-          disabled={pending || metadata.categories.length >= 5}
-          onChange={(event) => setCategoryToAdd(event.target.value)}
+          disabled={pending || atLimit}
+          onChange={(event) =>
+            setCategoryToAdd(
+              CATEGORIES.find((category) => category === event.target.value) ?? "",
+            )
+          }
         >
           <option value="">Add a category…</option>
           {CATEGORIES.filter(
@@ -161,19 +201,8 @@ export function PublishingPanel({ article }: { article: Article }) {
         <button
           type="button"
           className="button secondary"
-          disabled={
-            pending || !categoryToAdd || metadata.categories.length >= 5
-          }
-          onClick={() => {
-            if (
-              CATEGORIES.includes(categoryToAdd as Category) &&
-              !metadata.categories.includes(categoryToAdd as Category)
-            )
-              update({
-                categories: [...metadata.categories, categoryToAdd as Category],
-              });
-            setCategoryToAdd("");
-          }}
+          disabled={pending || !categoryToAdd || atLimit}
+          onClick={() => categoryToAdd && addCategory(categoryToAdd)}
         >
           Add
         </button>

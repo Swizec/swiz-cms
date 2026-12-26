@@ -380,6 +380,46 @@ describe("writing workspace", () => {
       { type: "text", text: "Should I keep the ending?" },
     ]);
   });
+  it("adds runner-ups to the article file only when picked, with the same five-category limit as the picker", async () => {
+    const fetch = vi.fn().mockResolvedValue(
+      Response.json({
+        description: article.body,
+        categories: ["AI", "Product Management", "Teamwork"],
+        categoryRunnerUps: ["Leadership", "Experiment", "React"],
+        contentUpgrade: "ScalingFast",
+      }),
+    );
+    vi.stubGlobal("fetch", fetch);
+    render(<PublishingPanel article={article} />);
+    fireEvent.click(screen.getByRole("button", { name: "Suggest metadata" }));
+    const leadership = await screen.findByRole("button", {
+      name: "Add Leadership",
+    });
+    const picker = screen.getByLabelText("Categories") as HTMLSelectElement;
+    const file = () => document.querySelectorAll("pre")[1].textContent;
+    expect(file()).toContain('categories: "AI, Product Management, Teamwork"');
+    fireEvent.change(picker, { target: { value: "Leadership" } });
+    fireEvent.click(leadership);
+    expect(picker.value).toBe("");
+    expect(screen.queryByRole("button", { name: "Add Leadership" })).toBeNull();
+    expect(file()).toContain(
+      'categories: "AI, Product Management, Teamwork, Leadership"',
+    );
+    fireEvent.change(picker, { target: { value: "Experiment" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    expect(picker.disabled).toBe(true);
+    expect(
+      screen.queryByRole("group", { name: "Suggested categories" }),
+    ).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Remove Leadership" }));
+    expect(screen.getByRole("button", { name: "Add Leadership" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Add Experiment" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Add React" }));
+    expect(file()).toContain(
+      'categories: "AI, Product Management, Teamwork, Experiment, React"',
+    );
+    expect(fetch).toHaveBeenCalledOnce();
+  });
   it("keeps late metadata tied to its original draft and requires review before copying", async () => {
     let resolve!: (response: Response) => void;
     vi.stubGlobal(
@@ -402,16 +442,19 @@ describe("writing workspace", () => {
       Response.json({
         description: article.body,
         categories: ["Teamwork"],
+        categoryRunnerUps: ["Leadership"],
         contentUpgrade: "SeniorMindset",
       }),
     );
     await screen.findByText(/Your draft has changed/);
+    expect(screen.queryByRole("button", { name: "Add Leadership" })).toBeNull();
     expect(
       screen.queryByRole("button", { name: "Copy article file" }),
     ).toBeNull();
     fireEvent.click(
       screen.getByRole("button", { name: "Keep these values for this draft" }),
     );
+    expect(screen.getByRole("button", { name: "Add Leadership" })).toBeTruthy();
     expect(
       await screen.findByRole("button", { name: "Copy article file" }),
     ).toBeTruthy();

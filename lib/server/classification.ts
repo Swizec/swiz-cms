@@ -1,5 +1,5 @@
 import type { Article } from "../article";
-import { selectCategories } from "./category-selection";
+import { suggestCategories } from "./category-selection";
 import {
   classificationCandidates,
   readCandidates,
@@ -12,5 +12,5 @@ export async function classifyArticle(
 ) {
   const answers = await classificationCandidates(article, asOf, signal);
   const { scores, contentUpgrade } = readCandidates(answers, asOf);
-  return { categories: selectCategories(scores), contentUpgrade };
+  return { ...suggestCategories(scores), contentUpgrade };
 }
